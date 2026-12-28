@@ -1,0 +1,5 @@
+.build/
+build/
+Vendor/
+Native/target/
+.DS_Store

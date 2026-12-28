@@ -1,0 +1,20 @@
+[package]
+name = "adamlon-text"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "adamlon_text"
+crate-type = ["staticlib"]
+
+# polyg2p is pinned to the commit whose phonemes the BlueV3 voice was trained on.
+[dependencies]
+polyg2p = { git = "https://github.com/maxmelichov/polyg2p", rev = "cbb613499adcda2d3039861c7d347c902e60fbd0" }
+heb-tts-normalizer = { git = "https://github.com/thewh1teagle/heb-tts-normalizer", tag = "v0.2.0" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+# Cargo strips by default, which breaks build-time plugins with the linker of Xcode 27.
+strip = "none"
