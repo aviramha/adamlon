@@ -54,7 +54,7 @@ checksum = "7ab85b9b05e3978cc9a9cf8fea7f01b494e1a09ed3037e16ba39edc7a29eb61a"
 [[package]]
 name = "heb-tts-normalizer"
 version = "0.2.0"
-source = "git+https://github.com/thewh1teagle/heb-tts-normalizer?tag=v0.2.0#8e2899077a88c451738c34f8a6bb0607dfb969ad"
+source = "git+https://github.com/thewh1teagle/heb-tts-normalizer?rev=8e2899077a88c451738c34f8a6bb0607dfb969ad#8e2899077a88c451738c34f8a6bb0607dfb969ad"
 dependencies = [
  "fancy-regex",
  "once_cell",

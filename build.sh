@@ -2,7 +2,7 @@
 # Builds build/Adamlon.app for Apple silicon and Intel.
 set -euo pipefail
 cd "$(dirname "$0")"
-[ -e Vendor/.ready ] && [ -e Vendor/resources/nikud-tokenizer.json ] || scripts/deps.sh
+scripts/deps.sh   # quick when nothing changed
 
 APP=build/Adamlon.app
 swift build -c release --arch arm64 --arch x86_64 --product Adamlon

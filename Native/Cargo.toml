@@ -10,7 +10,7 @@ crate-type = ["staticlib"]
 # polyg2p is pinned to the commit whose phonemes the BlueV3 voice was trained on.
 [dependencies]
 polyg2p = { git = "https://github.com/maxmelichov/polyg2p", rev = "cbb613499adcda2d3039861c7d347c902e60fbd0" }
-heb-tts-normalizer = { git = "https://github.com/thewh1teagle/heb-tts-normalizer", tag = "v0.2.0" }
+heb-tts-normalizer = { git = "https://github.com/thewh1teagle/heb-tts-normalizer", rev = "8e2899077a88c451738c34f8a6bb0607dfb969ad" }
 
 [profile.release]
 opt-level = 3
