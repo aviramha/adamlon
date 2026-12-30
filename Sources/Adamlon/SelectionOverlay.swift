@@ -1,3 +1,4 @@
+import AdamlonCore
 import AppKit
 import ScreenCaptureKit
 
@@ -108,22 +109,32 @@ private final class SelectionView: NSView {
     }
 }
 
-enum ScreenPicture {
-    /// The pixels of a part of the screen, without this app's own windows.
+struct ScreenPicture: @unchecked Sendable {
+    let image: CGImage
+    let box: CGRect      // what the user drew, in pixels of the picture, from its top left
+    let scale: CGFloat   // pixels per point
+
+    /// The pixels of a part of the screen and a little around it, without this app's own windows.
     @MainActor
-    static func take(_ rect: NSRect, on screen: NSScreen) async throws -> CGImage {
+    static func take(_ rect: NSRect, on screen: NSScreen) async throws -> ScreenPicture {
         let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
         let (scale, height) = (screen.backingScaleFactor, screen.frame.height)
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CocoaError(.fileNoSuchFile) }
         let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let configuration = SCStreamConfiguration()
-        configuration.sourceRect = CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
-        configuration.width = Int(rect.width * scale)
-        configuration.height = Int(rect.height * scale)
+        let box = CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
+        // Whole points, so that the box is at the same place in the picture as on the screen.
+        let area = Selection.searchArea(around: box, in: CGRect(origin: .zero, size: screen.frame.size)).integral
+        configuration.sourceRect = area
+        configuration.width = Int(area.width * scale)
+        configuration.height = Int(area.height * scale)
         configuration.showsCursor = false
-        return try await SCScreenshotManager.captureImage(
+        let image = try await SCScreenshotManager.captureImage(
             contentFilter: SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []),
             configuration: configuration)
+        let place = CGRect(x: (box.minX - area.minX) * scale, y: (box.minY - area.minY) * scale,
+                           width: box.width * scale, height: box.height * scale)
+        return ScreenPicture(image: image, box: place.integral, scale: scale)
     }
 }

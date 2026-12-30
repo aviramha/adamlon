@@ -11,6 +11,7 @@ public final class TextReader {
         var confidence: Float
         var box: CGRect          // in pixels of the picture, from the top left
         var startsParagraph: Bool
+        var line = CGRect.zero   // when this is a single word: how high its whole line is
     }
 
     private let tesseract, onlyHebrew: OpaquePointer
@@ -25,6 +26,24 @@ public final class TextReader {
     deinit {
         kt_reader_close(tesseract)
         kt_reader_close(onlyHebrew)
+    }
+
+    /// The text in a box drawn by hand. Words that the box cuts are completed.
+    /// - Parameter image: the box with `Selection.searchArea` around it.
+    /// - Parameter box: in pixels of the picture, from the top left.
+    public func read(_ image: CGImage, box: CGRect, scale: CGFloat) -> String {
+        if !Selection.cutsSomething(box, in: image) {
+            let text = image.cropping(to: box).map { read($0, scale: scale) } ?? ""
+            if !text.isEmpty { return text }
+        }
+        let words = words(image, scale: scale)
+        let text = Selection.repaired(image, box: box, words: words).map { read($0, scale: scale) } ?? ""
+        // A short word alone is hard to read. Its line may have made it clear.
+        let wanted = Selection.sort(words, for: box).wanted
+        if !Self.isHebrew(text), !wanted.isEmpty, wanted.allSatisfy({ $0.confidence > 80 && Self.isHebrew($0.text) }) {
+            return Self.join(wanted.map { Line(text: $0.text, confidence: $0.confidence, box: $0.box, startsParagraph: false) })
+        }
+        return text
     }
 
     /// The text of the picture, one line per paragraph. Empty when there is none.
@@ -83,7 +102,19 @@ public final class TextReader {
 
     // MARK: Tesseract
 
-    private func hebrewLines(_ image: CGImage, scale: CGFloat) -> [Line] {
+    /// Dark text on a white margin, in the size Tesseract likes.
+    private struct Page {
+        var pixels: [UInt8]
+        let width, height, margin: Int
+        let zoom: CGFloat
+
+        func inPicture(_ box: CGRect) -> CGRect {
+            CGRect(x: (box.minX - CGFloat(margin)) / zoom, y: (box.minY - CGFloat(margin)) / zoom,
+                   width: box.width / zoom, height: box.height / zoom)
+        }
+    }
+
+    private func page(_ image: CGImage, scale: CGFloat) -> Page {
         // Tesseract wants letters about 30 pixels high. Text on screen has about 10 points.
         let zoom = max(1, min(3 / scale, 8000 / CGFloat(max(image.width, image.height))))
         let margin = 20
@@ -103,34 +134,88 @@ public final class TextReader {
         if inside < 110 * width * height {
             for y in margin..<(margin + height) { for x in margin..<(margin + width) { pixels[y * w + x] = 255 - pixels[y * w + x] } }
         }
+        return Page(pixels: pixels, width: w, height: h, margin: margin, zoom: zoom)
+    }
+
+    private func words(_ image: CGImage, scale: CGFloat) -> [Selection.Word] {
+        var page = page(image, scale: scale)
+        // Vowel points lead to wrong places for the words, so they always go first.
+        VowelPoints.erase(from: &page.pixels, width: page.width, height: page.height)
+        let found = tesseractLines(page.pixels, page.width, page.height, oneBlock: false, words: true)
+        return found.filter { $0.confidence > 20 }.flatMap { word in
+            let parts = Self.split(word.box, height: word.line.height, page.pixels, page.width)
+            return parts.map {
+                Selection.Word(box: page.inPicture($0), line: page.inPicture(word.line),
+                               text: parts.count == 1 ? word.text : "", confidence: word.confidence)
+            }
+        }
+    }
+
+    /// Tesseract sometimes takes two words for one, or leaves out the last letter. Cuts a box at the wide gaps in its
+    /// ink, and makes it longer where the ink goes on.
+    private static func split(_ box: CGRect, height: CGFloat, _ pixels: [UInt8], _ width: Int) -> [CGRect] {
+        let gap = max(3, Int(height * 0.3))
+        var runs: [ClosedRange<Int>] = []
+        func hasInk(_ x: Int) -> Bool {
+            (Int(box.minY)..<Int(box.maxY)).contains { pixels[$0 * width + x] < 140 }
+        }
+        /// The last column with ink from here on, without a wide gap or going further than the height of the line.
+        func end(from x: Int, step: Int) -> Int {
+            var (last, next) = (x, x + step)
+            while (0..<width).contains(next), abs(next - last) <= gap, abs(next - x) <= Int(height) {
+                if hasInk(next) { last = next }
+                next += step
+            }
+            return last
+        }
+        for x in end(from: Int(box.minX), step: -1)...end(from: Int(box.maxX) - 1, step: 1) {
+            guard hasInk(x) else { continue }
+            if let last = runs.last, x - last.upperBound <= gap { runs[runs.count - 1] = last.lowerBound...x } else { runs.append(x...x) }
+        }
+        return runs.map { CGRect(x: CGFloat($0.lowerBound), y: box.minY, width: CGFloat($0.count), height: box.height) }
+    }
+
+    private func hebrewLines(_ image: CGImage, scale: CGFloat) -> [Line] {
+        let page = page(image, scale: scale)
+        var pixels = page.pixels
+        let (w, h) = (page.width, page.height)
         let lines = tesseractLines(pixels, w, h, oneBlock: false)
         var best = lines.contains { Self.isHebrew($0.text) } ? lines : tesseractLines(pixels, w, h, oneBlock: true)
         if best.contains(where: { $0.text.unicodeScalars.contains(where: \.isVowelPoint) }) {
             // Tesseract stumbles over vowel points, which the voice does not need. Read again without them.
             VowelPoints.erase(from: &pixels, width: w, height: h)
-            let clean = tesseractLines(pixels, w, h, oneBlock: false, reader: onlyHebrew)
+            var clean = tesseractLines(pixels, w, h, oneBlock: false, reader: onlyHebrew)
+            if !clean.contains(where: { Self.isHebrew($0.text) }) {
+                clean = tesseractLines(pixels, w, h, oneBlock: true, reader: onlyHebrew)
+            }
             if clean.contains(where: { Self.isHebrew($0.text) }) { best = clean }
+        }
+        if !best.contains(where: { Self.isHebrew($0.text) }), !best.contains(where: { $0.confidence > 70 }) {
+            // A short word with vowel points can look like bad English.
+            VowelPoints.erase(from: &pixels, width: w, height: h)
+            let clean = tesseractLines(pixels, w, h, oneBlock: true, reader: onlyHebrew)
+            if clean.contains(where: { Self.isHebrew($0.text) && $0.confidence > 70 }) { best = clean }
         }
         return best.map { line in
             var line = line
-            line.box = CGRect(x: (line.box.minX - CGFloat(margin)) / zoom, y: (line.box.minY - CGFloat(margin)) / zoom,
-                              width: line.box.width / zoom, height: line.box.height / zoom)
+            line.box = page.inPicture(line.box)
             return line
         }
     }
 
-    private func tesseractLines(_ pixels: [UInt8], _ width: Int, _ height: Int, oneBlock: Bool,
+    private func tesseractLines(_ pixels: [UInt8], _ width: Int, _ height: Int, oneBlock: Bool, words: Bool = false,
                                 reader: OpaquePointer? = nil) -> [Line] {
         var count: Int32 = 0
         guard let lines = kt_reader_lines(reader ?? tesseract, pixels, Int32(width), Int32(height), Int32(width), 220,
-                                          oneBlock, &count)
+                                          oneBlock, words, &count)
         else { return [] }
         defer { kt_lines_free(lines, count) }
         return (0..<Int(count)).map { i in
             let line = lines[i]
             return Line(text: line.text.map { String(cString: $0) } ?? "", confidence: line.confidence,
                         box: CGRect(x: Int(line.x), y: Int(line.y), width: Int(line.width), height: Int(line.height)),
-                        startsParagraph: line.startsParagraph)
+                        startsParagraph: line.startsParagraph,
+                        line: CGRect(x: Int(line.x), y: Int(line.lineY), width: Int(line.width), height: Int(line.lineHeight)))
         }
     }
 

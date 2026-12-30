@@ -37,10 +37,9 @@ final class Speaker: ObservableObject {
         unloadLater()
     }
 
-    func read(_ picture: @escaping () async throws -> (image: CGImage, scale: CGFloat)) {
+    func read(_ picture: @escaping () async throws -> ScreenPicture) {
         read { [eyes] in
-            let (image, scale) = try await picture()
-            return try await eyes.read(image, scale: scale)
+            try await eyes.read(picture())
         }
     }
 
@@ -166,15 +165,17 @@ final class Speaker: ObservableObject {
 private actor ReadingEngine {
     private var reader: TextReader?
 
-    func read(_ image: CGImage, scale: CGFloat) throws -> String {
+    func read(_ picture: ScreenPicture) throws -> String {
         if reader == nil { reader = try TextReader(resources: AppFiles.resources) }
-        return reader!.read(image, scale: scale)
+        return reader!.read(picture.image, box: picture.box, scale: picture.scale)
     }
 
     func warmUp() {
         let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        if let blank = context?.makeImage() { _ = try? read(blank, scale: 2) }
+        if let blank = context?.makeImage() { 
+            _ = try? read(ScreenPicture(image: blank, box: CGRect(x: 0, y: 0, width: 64, height: 64), scale: 2))
+        }
     }
 
     func unload() { reader = nil }

@@ -46,13 +46,15 @@ typedef struct {
     float confidence;             // 0...100
     int32_t x, y, width, height;  // pixels, from the top left
     bool startsParagraph;
+    int32_t lineY, lineHeight;    // of the whole line, when this is a word
 } KTLine;
 
 KTReader *_Nullable kt_reader_open(const char *_Nonnull dataFolder, const char *_Nonnull languages);
 void kt_reader_close(KTReader *_Nullable reader);
 // 8-bit grey pixels. `oneBlock` reads the picture as one block, for a selection too small to have a layout.
+// `words` returns every word by itself instead of lines.
 KTLine *_Nullable kt_reader_lines(KTReader *_Nonnull reader, const uint8_t *_Nonnull grey, int32_t width, int32_t height,
-                                  int32_t bytesPerRow, int32_t dpi, bool oneBlock, int32_t *_Nonnull count);
+                                  int32_t bytesPerRow, int32_t dpi, bool oneBlock, bool words, int32_t *_Nonnull count);
 void kt_lines_free(KTLine *_Nullable lines, int32_t count);
 
 // MARK: Text (Native/, in Rust). These strings are released with ktt_string_free.

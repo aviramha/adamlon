@@ -58,7 +58,7 @@ final class AppModel: NSObject, ObservableObject, NSApplicationDelegate, NSMenuD
         panel.hide()
         overlay.show { [weak self] result in
             guard let self, let (rect, screen) = result else { return }
-            speaker.read { (try await ScreenPicture.take(rect, on: screen), screen.backingScaleFactor) }
+            speaker.read { try await ScreenPicture.take(rect, on: screen) }
             panel.show(beside: rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY), on: screen)
         }
     }

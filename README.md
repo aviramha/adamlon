@@ -4,6 +4,7 @@ Hear the words on your Mac's screen, in Hebrew and English. Tap **Shift** twice,
 Adamlon reads it aloud. Everything runs on the Mac: the picture and its words are never sent anywhere or saved.
 
 - Reads Hebrew with or without nikud, English, and both mixed. Numbers and dates are spoken as words.
+- The box need not be exact: words it cuts are completed, and bits of other words are left out.
 - Shows the words in large letters with nikud, and marks each word and syllable as it is heard, to learn reading along.
 - Closes by itself after the last word. Until then, click a sentence to hear it, pause, start again, or change the speed.
 - 15 voices, and a shortcut of your choice, in **Settings** (the speech bubble in the menu bar).

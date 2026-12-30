@@ -3,7 +3,7 @@ import ImageIO
 import AdamlonCore
 
 /// Runs the parts of the app without its interface, to check them:
-///   Adamlon --read picture.png [pixels per point]
+///   Adamlon --read picture.png [pixels per point [x y width height]]   (a box drawn on it, in points from the top left)
 ///   Adamlon --speak "text" out.wav [voice]
 ///   Adamlon --download folder
 enum CommandLineMode {
@@ -29,7 +29,20 @@ enum CommandLineMode {
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { print("Not a picture"); return 1 }
                 let scale = arguments.count > 3 ? Double(arguments[3]) ?? 2 : 2
                 let reader = try TextReader(resources: AppFiles.resources)
-                print(reader.read(image, scale: scale))
+                let box = arguments.dropFirst(4).compactMap(Double.init)
+                if box.count == 4 {
+                    let drawn = CGRect(x: box[0] * scale, y: box[1] * scale, width: box[2] * scale, height: box[3] * scale)
+                    let points = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
+                    let all = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+                    let area = Selection.searchArea(around: points, in: all).integral
+                        .applying(CGAffineTransform(scaleX: scale, y: scale))
+                    guard let part = image.cropping(to: area) else { print("The box is outside"); return 1 }
+                    let plain = image.cropping(to: drawn.integral).map { reader.read($0, scale: scale) } ?? ""
+                    print("as drawn: \(plain)\nrepaired: " + reader.read(
+                        part, box: drawn.offsetBy(dx: -area.minX, dy: -area.minY).integral, scale: scale))
+                } else {
+                    print(reader.read(image, scale: scale))
+                }
                 FileHandle.standardError.write(Data("read in \(time())\n".utf8))
             } else {
                 guard arguments.count > 3 else { print("Where should the sound go?"); return 1 }

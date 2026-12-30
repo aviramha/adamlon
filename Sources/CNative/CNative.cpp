@@ -123,7 +123,8 @@ KTReader *kt_reader_open(const char *dataFolder, const char *languages) {
 void kt_reader_close(KTReader *reader) { delete reader; }
 
 KTLine *kt_reader_lines(KTReader *reader, const uint8_t *grey, int32_t width, int32_t height, int32_t bytesPerRow,
-                        int32_t dpi, bool oneBlock, int32_t *count) {
+                        int32_t dpi, bool oneBlock, bool words, int32_t *count) {
+    const auto level = words ? tesseract::RIL_WORD : tesseract::RIL_TEXTLINE;
     *count = 0;
     std::vector<KTLine> lines;
     auto &api = reader->api;
@@ -134,12 +135,14 @@ KTLine *kt_reader_lines(KTReader *reader, const uint8_t *grey, int32_t width, in
         std::unique_ptr<tesseract::ResultIterator> it(api.GetIterator());
         if (it) {
             do {
-                std::unique_ptr<char[]> text(it->GetUTF8Text(tesseract::RIL_TEXTLINE));
+                std::unique_ptr<char[]> text(it->GetUTF8Text(level));
                 int l = 0, t = 0, r = 0, b = 0;
-                if (!text || !it->BoundingBox(tesseract::RIL_TEXTLINE, &l, &t, &r, &b)) continue;
-                lines.push_back({strdup(text.get()), it->Confidence(tesseract::RIL_TEXTLINE), l, t, r - l, b - t,
-                                 it->IsAtBeginningOf(tesseract::RIL_PARA)});
-            } while (it->Next(tesseract::RIL_TEXTLINE));
+                if (!text || !it->BoundingBox(level, &l, &t, &r, &b)) continue;
+                int left = l, top = t, right = r, bottom = b;
+                it->BoundingBox(tesseract::RIL_TEXTLINE, &left, &top, &right, &bottom);
+                lines.push_back({strdup(text.get()), it->Confidence(level), l, t, r - l, b - t,
+                                 it->IsAtBeginningOf(tesseract::RIL_PARA), top, bottom - top});
+            } while (it->Next(level));
         }
     }
     api.Clear();
